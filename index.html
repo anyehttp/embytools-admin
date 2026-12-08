@@ -557,7 +557,7 @@ function paintLic(){
       '<td class="ops"><span class="inline">' +
         '<button class="link" onclick="cp(\''+jsq(l.key)+'\')">复制</button>' +
         '<button class="link" onclick="editLic(\''+jsq(l.key)+'\')">编辑</button>' +
-            '<button class="link" onclick="serversLic(\''+jsq(l.key)+'\')">电脑</button>' +
+            '<button class="link" onclick="serversLic(\''+jsq(l.key)+'\')">识别码</button>' +
         (l.banned ? '<button class="link" onclick="unbanLic(\''+jsq(l.key)+'\')">解封</button>'
                    : '<button class="link danger" onclick="banLic(\''+jsq(l.key)+'\')">封禁</button>') +
         '<button class="link danger" onclick="delLic(\''+jsq(l.key)+'\')">删除</button>' +
@@ -570,29 +570,29 @@ function pad(n){ return (n<10?'0':'')+n; }
 function cpKeys(btn){ cp((btn && btn.getAttribute('data-keys')) || ''); }
 function cp(t){ navigator.clipboard.writeText(t).then(function(){ toast('已复制'); }, function(){ toast('复制失败'); }); }
 
-// 电脑绑定管理：一张授权码可以绑定多台电脑（按台数额度）。
+// 识别码绑定管理：一张授权码可以绑定多个识别码（按数量额度）。识别码是不透明字符串，机器码/ServerId/自定义都行。
 function serversLic(key){
   var l = null;
   for (var i=0;i<licData.length;i++){ if (licData[i].key === key) l = licData[i]; }
   if (!l) { toast('授权码不存在'); return; }
   var list = l.devices || [];
   var names = l.deviceNames || {};
-  var inner = '<div class="muted" style="font-size:12px;margin-bottom:8px">已绑定 '+list.length+' 台电脑' + (l.maxDevices ? '（上限 '+l.maxDevices+' 台）' : '（不限制台数）') + '</div>';
+  var inner = '<div class="muted" style="font-size:12px;margin-bottom:8px">已绑定 '+list.length+' 个识别码' + (l.maxDevices ? '（上限 '+l.maxDevices+' 个）' : '（不限制）') + '</div>';
   if (!list.length){
-    inner += '<div class="muted" style="margin-bottom:10px">还没有绑定任何电脑。客户第一次激活时会自动绑定这台电脑的机器码。</div>';
+    inner += '<div class="muted" style="margin-bottom:10px">还没有绑定任何识别码。客户第一次激活时会自动绑定本机识别码。</div>';
   } else {
-    inner += '<table style="margin-bottom:10px"><thead><tr><th>备注</th><th>机器码</th><th style="width:80px">操作</th></tr></thead><tbody>';
+    inner += '<table style="margin-bottom:10px"><thead><tr><th>备注</th><th>识别码</th><th style="width:80px">操作</th></tr></thead><tbody>';
     for (var j=0;j<list.length;j++){
       inner += '<tr><td>'+esc(names[list[j]] || '—')+'</td><td class="keycell">'+esc(list[j])+'</td><td><button class="link" onclick="unbindServer(\''+jsq(key)+'\',\''+jsq(list[j])+'\')">解绑</button></td></tr>';
     }
     inner += '</tbody></table>';
   }
-  inner += '<div class="row"><label>手动绑定一台（填机器码）</label><input id="mSid" placeholder="32 位十六进制，如 0a1b2c3d4e5f60718293a4b5c6d7e8f9"></div>';
-  openModal('绑定电脑 · '+key, inner, function(){
+  inner += '<div class="row"><label>手动绑定一个（填识别码）</label><input id="mSid" placeholder="任意识别码：机器码 / Emby ServerId / 自定义，1–128 字符"></div>';
+  openModal('绑定识别码 · '+key, inner, function(){
     var sid = ($('#mSid').value||'').trim().toLowerCase();
-    if (!sid) { toast('请填机器码'); return; }
-    // 服务端只认 32 位小写十六进制，先在本地拦一次，省一个来回
-    if (!/^[0-9a-f]{32}$/.test(sid)) { toast('机器码应为 32 位十六进制'); return; }
+    if (!sid) { toast('请填识别码'); return; }
+    // 识别码是不透明字符串，服务端只拦非空/过长
+    if (sid.length > 128) { toast('识别码最长 128 个字符'); return; }
     api('/api/license/servers', {key:key, action:'add', serverId:sid}, 'POST').then(function(j){
       var b = (j && j.body) || {};
       if (j.code !== 200 || !b.ok){ toast(b.error || '绑定失败'); return; }
@@ -624,9 +624,9 @@ function editLic(key){
   openModal('编辑授权码', '<div class="row"><label>备注</label><input id="mNote" value="'+esc(l.note||'')+'"></div>' +
     '<div class="row"><label><input type="checkbox" id="mPerm" style="width:auto"'+(l.permanent?' checked':'')+' onchange="togglePerm()"> 永久（无到期）</label></div>' +
     '<div class="row" id="mExpRow"><label>到期时间</label><input type="datetime-local" id="mExp" value="'+expLocal+'"></div>' +
-    '<div class="row"><label>可绑定机器数</label><input type="number" id="mMax" min="0" value="'+(l.maxDevices||0)+'">' +
-      '<div class="muted" style="font-size:11px;margin-top:4px">这张授权码允许绑定几台电脑。填 0 = 不限制。</div></div>' +
-    '<div class="row"><label><input type="checkbox" id="mClear" style="width:auto"> 清空已绑定电脑（重新计数）</label></div>',
+    '<div class="row"><label>可绑定识别码数</label><input type="number" id="mMax" min="0" value="'+(l.maxDevices||0)+'">' +
+      '<div class="muted" style="font-size:11px;margin-top:4px">这张授权码允许绑定几个识别码。填 0 = 不限制。</div></div>' +
+    '<div class="row"><label><input type="checkbox" id="mClear" style="width:auto"> 清空已绑定识别码（重新计数）</label></div>',
     function(){
       var body = { key: key, note: $('#mNote').value };
       var perm = $('#mPerm').checked;
@@ -706,8 +706,8 @@ function renderGen(c){
     '<div class="row"><label>类型</label><select id="gType" onchange="toggleGen()">' +
       '<option value="perm">永久</option><option value="temp">限时</option></select></div>' +
     '<div class="row" id="gExpRow" style="display:none"><label>到期时间</label><input type="datetime-local" id="gExp"></div>' +
-    '<div class="row"><label>可绑定机器数</label><input type="number" id="gMax" min="0" value="1">' +
-      '<div class="muted" style="font-size:11px">默认 1 台（只能绑定一台电脑）。填 0 = 不限制。</div></div>' +
+    '<div class="row"><label>可绑定识别码数</label><input type="number" id="gMax" min="0" value="1">' +
+      '<div class="muted" style="font-size:11px">默认 1 个（只能绑定一个识别码）。填 0 = 不限制。</div></div>' +
     '<div class="row"><label>生成数量（1-20）</label><input type="number" id="gN" min="1" max="20" value="1"></div>' +
     '<button class="btn" id="gBtn" onclick="doGen()">生成</button>' +
     '<div id="gOut" style="margin-top:14px"></div></div>';
