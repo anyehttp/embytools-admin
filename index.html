@@ -247,7 +247,9 @@ function jsq(s){
     .replace(/'/g,'\\&#39;')
     .replace(/"/g,'&quot;')
     .replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;');
+    .replace(/>/g,'&gt;')
+    .replace(/\r/g,'\\r')
+    .replace(/\n/g,'\\n');
 }
 
 function api(path, body, method){
@@ -386,9 +388,8 @@ function doLogin(){
     if (x.body && x.body.ok) {
       state.token = x.body.token;
       try { sessionStorage.setItem('ltk', state.token); sessionStorage.setItem('lb', base); } catch (e) {}
-      localStorage.setItem('BK', base);
-      localStorage.setItem('lu', u);
-      localStorage.setItem('lp', p);
+      // 记住地址/账号/密码；隐私模式下 localStorage 可能抛错，不能因此中断登录。
+      try { localStorage.setItem('BK', base); localStorage.setItem('lu', u); localStorage.setItem('lp', p); } catch (e) {}
       enter();
     } else {
       $('#lErr').textContent = x._err ? '无法连接服务端，请检查地址与网络' : ((x.body && x.body.error) || '登录失败');
@@ -547,7 +548,7 @@ function paintLic(){
     var st = licState(l);
     var exp = l.permanent ? '永久' : (l.expiresAt ? fmtDate(l.expiresAt) : '数据异常（无到期时间）');
     html += '<tr>' +
-      '<td class="keycell"><span style="font-family:Consolas,monospace">'+jsq(l.key)+'</span></td>' +
+      '<td class="keycell"><span style="font-family:Consolas,monospace">'+esc(l.key)+'</span></td>' +
       '<td>'+esc(l.note || '—')+'</td>' +
       '<td><span class="badge '+st.cls+'">'+st.txt+(l.banned && l.banReason ? '（'+esc(l.banReason)+'）' : '')+'</span></td>' +
       '<td>'+ ((l.devices||[]).length + (l.maxDevices ? ' / 最多 ' + l.maxDevices + ' 台' : ' 台（不限制）')) +'</td>' +
@@ -556,7 +557,7 @@ function paintLic(){
       '<td class="ops"><span class="inline">' +
         '<button class="link" onclick="cp(\''+jsq(l.key)+'\')">复制</button>' +
         '<button class="link" onclick="editLic(\''+jsq(l.key)+'\')">编辑</button>' +
-            '<button class="link" onclick="serversLic(\''+jsq(l.key)+'\')">服务器</button>' +
+            '<button class="link" onclick="serversLic(\''+jsq(l.key)+'\')">电脑</button>' +
         (l.banned ? '<button class="link" onclick="unbanLic(\''+jsq(l.key)+'\')">解封</button>'
                    : '<button class="link danger" onclick="banLic(\''+jsq(l.key)+'\')">封禁</button>') +
         '<button class="link danger" onclick="delLic(\''+jsq(l.key)+'\')">删除</button>' +
@@ -566,31 +567,32 @@ function paintLic(){
 }
 function fmtDate(s){ if(!s) return '—'; var d = new Date(s); if (isNaN(d)) return '—'; return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes()); }
 function pad(n){ return (n<10?'0':'')+n; }
+function cpKeys(btn){ cp((btn && btn.getAttribute('data-keys')) || ''); }
 function cp(t){ navigator.clipboard.writeText(t).then(function(){ toast('已复制'); }, function(){ toast('复制失败'); }); }
 
-// 服务器绑定管理：一张授权码可以绑定多台 Emby（按台数额度）。
+// 电脑绑定管理：一张授权码可以绑定多台电脑（按台数额度）。
 function serversLic(key){
   var l = null;
   for (var i=0;i<licData.length;i++){ if (licData[i].key === key) l = licData[i]; }
   if (!l) { toast('授权码不存在'); return; }
   var list = l.devices || [];
   var names = l.deviceNames || {};
-  var inner = '<div class="muted" style="font-size:12px;margin-bottom:8px">已绑定 '+list.length+' 台 Emby' + (l.maxDevices ? '（上限 '+l.maxDevices+' 台）' : '（不限制台数）') + '</div>';
+  var inner = '<div class="muted" style="font-size:12px;margin-bottom:8px">已绑定 '+list.length+' 台电脑' + (l.maxDevices ? '（上限 '+l.maxDevices+' 台）' : '（不限制台数）') + '</div>';
   if (!list.length){
-    inner += '<div class="muted" style="margin-bottom:10px">还没有绑定任何服务器。客户第一次激活时会自动绑定。</div>';
+    inner += '<div class="muted" style="margin-bottom:10px">还没有绑定任何电脑。客户第一次激活时会自动绑定这台电脑的机器码。</div>';
   } else {
-    inner += '<table style="margin-bottom:10px"><thead><tr><th>Emby 名称</th><th>ServerId</th><th style="width:80px">操作</th></tr></thead><tbody>';
+    inner += '<table style="margin-bottom:10px"><thead><tr><th>备注</th><th>机器码</th><th style="width:80px">操作</th></tr></thead><tbody>';
     for (var j=0;j<list.length;j++){
       inner += '<tr><td>'+esc(names[list[j]] || '—')+'</td><td class="keycell">'+esc(list[j])+'</td><td><button class="link" onclick="unbindServer(\''+jsq(key)+'\',\''+jsq(list[j])+'\')">解绑</button></td></tr>';
     }
     inner += '</tbody></table>';
   }
-  inner += '<div class="row"><label>手动绑定一台（填 Emby ServerId）</label><input id="mSid" placeholder="32 位十六进制，如 0a1b2c3d4e5f60718293a4b5c6d7e8f9"></div>';
-  openModal('绑定服务器 · '+key, inner, function(){
+  inner += '<div class="row"><label>手动绑定一台（填机器码）</label><input id="mSid" placeholder="32 位十六进制，如 0a1b2c3d4e5f60718293a4b5c6d7e8f9"></div>';
+  openModal('绑定电脑 · '+key, inner, function(){
     var sid = ($('#mSid').value||'').trim().toLowerCase();
-    if (!sid) { toast('请填 ServerId'); return; }
+    if (!sid) { toast('请填机器码'); return; }
     // 服务端只认 32 位小写十六进制，先在本地拦一次，省一个来回
-    if (!/^[0-9a-f]{32}$/.test(sid)) { toast('ServerId 应为 32 位十六进制'); return; }
+    if (!/^[0-9a-f]{32}$/.test(sid)) { toast('机器码应为 32 位十六进制'); return; }
     api('/api/license/servers', {key:key, action:'add', serverId:sid}, 'POST').then(function(j){
       var b = (j && j.body) || {};
       if (j.code !== 200 || !b.ok){ toast(b.error || '绑定失败'); return; }
@@ -622,15 +624,17 @@ function editLic(key){
   openModal('编辑授权码', '<div class="row"><label>备注</label><input id="mNote" value="'+esc(l.note||'')+'"></div>' +
     '<div class="row"><label><input type="checkbox" id="mPerm" style="width:auto"'+(l.permanent?' checked':'')+' onchange="togglePerm()"> 永久（无到期）</label></div>' +
     '<div class="row" id="mExpRow"><label>到期时间</label><input type="datetime-local" id="mExp" value="'+expLocal+'"></div>' +
-    '<div class="row"><label>可绑定服务器数</label><input type="number" id="mMax" min="0" value="'+(l.maxDevices||0)+'">' +
-      '<div class="muted" style="font-size:11px;margin-top:4px">这张授权码允许绑定几台 Emby 服务器。填 0 = 不限制。</div></div>' +
-    '<div class="row"><label><input type="checkbox" id="mClear" style="width:auto"> 清空已绑定服务器（重新计数）</label></div>',
+    '<div class="row"><label>可绑定机器数</label><input type="number" id="mMax" min="0" value="'+(l.maxDevices||0)+'">' +
+      '<div class="muted" style="font-size:11px;margin-top:4px">这张授权码允许绑定几台电脑。填 0 = 不限制。</div></div>' +
+    '<div class="row"><label><input type="checkbox" id="mClear" style="width:auto"> 清空已绑定电脑（重新计数）</label></div>',
     function(){
       var body = { key: key, note: $('#mNote').value };
       var perm = $('#mPerm').checked;
       if (!perm && !$('#mExp').value) { toast('请选择到期时间'); return; }
       body.expiresAt = perm ? 'permanent' : new Date($('#mExp').value).toISOString();
-      body.maxDevices = parseInt($('#mMax').value, 10) || 0;
+      var mv = readMaxDevices('#mMax');
+      if (mv === null) return;
+      body.maxDevices = mv;
       body.clearDevices = $('#mClear').checked;
       api('/api/license/update', body, 'POST').then(function(x){
         if (x._err || !x.body || !x.body.ok) { modalFail((x.body && x.body.error) || '保存失败，请检查网络'); return; }
@@ -702,8 +706,8 @@ function renderGen(c){
     '<div class="row"><label>类型</label><select id="gType" onchange="toggleGen()">' +
       '<option value="perm">永久</option><option value="temp">限时</option></select></div>' +
     '<div class="row" id="gExpRow" style="display:none"><label>到期时间</label><input type="datetime-local" id="gExp"></div>' +
-    '<div class="row"><label>可绑定服务器数</label><input type="number" id="gMax" min="0" value="1">' +
-      '<div class="muted" style="font-size:11px">默认 1 台（只能绑定一台 Emby 服务器）。填 0 = 不限制。</div></div>' +
+    '<div class="row"><label>可绑定机器数</label><input type="number" id="gMax" min="0" value="1">' +
+      '<div class="muted" style="font-size:11px">默认 1 台（只能绑定一台电脑）。填 0 = 不限制。</div></div>' +
     '<div class="row"><label>生成数量（1-20）</label><input type="number" id="gN" min="1" max="20" value="1"></div>' +
     '<button class="btn" id="gBtn" onclick="doGen()">生成</button>' +
     '<div id="gOut" style="margin-top:14px"></div></div>';
@@ -717,7 +721,9 @@ function doGen(){
     if (!v) { toast('请选择到期时间'); return; }
     body.expiresAt = new Date(v).toISOString();
   } else body.expiresAt = 'permanent';
-  body.maxDevices = parseInt($('#gMax').value, 10) || 0;
+  var gmv = readMaxDevices('#gMax');
+  if (gmv === null) return;
+  body.maxDevices = gmv;
   // 串行 + 按钮禁用：以前一次点击并发 N 个 POST，冷启动时连点两下就是 2N 个授权码入库，
   // 而且并发回包顺序不定，生成结果列表和点击顺序对不上。
   var btn = $('#gBtn');
@@ -744,17 +750,20 @@ function paintGenOut(list, fail){
   var html = '';
   list.forEach(function(l){
     html += '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--panel2)">' +
-      '<div style="font-family:Consolas,monospace;font-size:15px">'+jsq(l.key)+'</div>' +
+      '<div style="font-family:Consolas,monospace;font-size:15px">'+esc(l.key)+'</div>' +
       '<div class="muted" style="font-size:12px">'+(l.permanent?'永久':('到期 '+fmtDate(l.expiresAt)))+(l.maxDevices?' · 限 '+l.maxDevices+' 台':'')+'</div>' +
       '<button class="link" onclick="cp(\''+jsq(l.key)+'\')">复制</button></div>';
   });
-  if (list.length) html += '<button class="btn sm" onclick="cp(\''+jsq(list.map(function(l){return l.key}).join('\n'))+'\')">一键复制全部</button>';
+  if (list.length) html += '<button class="btn sm" data-keys="'+esc(list.map(function(l){return l.key}).join('\n'))+'" onclick="cpKeys(this)">一键复制全部</button>';
   if (fail) html += '<div class="muted" style="margin-top:8px">' + fail + ' 个生成失败</div>';
   $('#gOut').innerHTML = html || '<div class="muted">生成失败</div>';
 }
 
 /* ---------- 日志 ---------- */
 function renderLog(c){
+  // 每次进入日志页都先停掉上一轮自动刷新：旧实现只在切到别的页时停，
+  // 日志页被重建（重新登录/切换页面后回访）会叠加多个 5 秒定时器（m58310 审计）。
+  stopLogTimer();
   c.innerHTML = '<div class="card"><div class="toolbar">' +
     '<input id="lq" placeholder="搜索当前页" style="width:180px" oninput="paintLog()">' +
     '从 <input type="date" id="lFrom" style="width:140px">' +
@@ -990,7 +999,30 @@ function doRateReset(ip){
 }
 
 /* ---------- 弹窗 ---------- */
+/* 可绑定服务器数：空 = 0（不限），负号/小数/乱填直接拦下。
+   以前 parseInt(...)||0 会把 -1 静默变成 0，限台码就变成无限台（m58310 审计）。 */
+function readMaxDevices(sel){
+  var el = $(sel);
+  if (!el) return 0;
+  var raw = String(el.value == null ? '' : el.value).trim();
+  if (raw === '') return 0;
+  var n = Number(raw);
+  if (!isFinite(n) || n < 0 || Math.floor(n) !== n) {
+    toast('可绑定服务器数必须是非负整数（0 表示不限）');
+    return null;
+  }
+  if (n > 1000) {
+    toast('可绑定服务器数最多 1000');
+    return null;
+  }
+  return n;
+}
 function openModal(title, inner, onOk){
+  // 每个弹窗一个序号：异步回调、15 秒兜底都可能落在「已经关掉又开了新弹窗」之后，
+  // 旧实现是全局 _mOk/_mBusy，会把新弹窗的按钮改回「确定」或重复提交（m58310 审计）。
+  window._mSeq = (window._mSeq || 0) + 1;
+  var seq = window._mSeq;
+  if (window._mTimer) { clearTimeout(window._mTimer); window._mTimer = null; }
   $('#modalBox').innerHTML = '<h3>'+esc(title)+'</h3>'+inner+'<div class="btns">' +
     '<button class="btn ghost" onclick="closeModal()">取消</button>' +
     '<button class="btn" id="mOk">确定</button></div>';
@@ -999,18 +1031,20 @@ function openModal(title, inner, onOk){
   // 确定按钮防重复提交：回调里都是「回包后才 closeModal」，这期间按钮可连点，
   // 封禁/删除/绑定会被各执行两次（第二次 404，看起来像操作失败）。
   window._mOk = function(){
-    if (window._mBusy) return;
+    if (window._mBusy || seq !== window._mSeq) return;
     window._mBusy = true;
     var b = $('#mOk');
     if (b) { b.disabled = true; b.textContent = '处理中…'; }
-    onOk();
-    // 兜底恢复：网络挂住时不让按钮永久卡在「处理中」
-    setTimeout(function(){
-      if (!window._mBusy) return;
+    function restore(){
+      if (seq !== window._mSeq) return; // 弹窗已换人，别动新弹窗的按钮
       window._mBusy = false;
       var b2 = $('#mOk');
       if (b2) { b2.disabled = false; b2.textContent = '确定'; }
-    }, 15000);
+    }
+    // 兜底恢复：先注册，网络挂住时不让按钮永久卡在「处理中」。
+    window._mTimer = setTimeout(function(){ if (window._mBusy) restore(); }, 15000);
+    // onOk 同步抛错（如非法日期 toISOString）也要恢复按钮，不能永久「处理中」。
+    try { onOk(); } catch (e) { restore(); if (window.console) console.error(e); }
   };
   $('#mOk').onclick = function(){ window._mOk(); };
   setTimeout(function(){
@@ -1019,6 +1053,8 @@ function openModal(title, inner, onOk){
   }, 50);
 }
 function closeModal(){
+  window._mSeq = (window._mSeq || 0) + 1; // 作废所有在途回调与兜底定时器
+  if (window._mTimer) { clearTimeout(window._mTimer); window._mTimer = null; }
   $('#mask').classList.remove('on');
   window._mOk = null;
   window._mBusy = false;
