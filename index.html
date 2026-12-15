@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>embytools 授权管理</title>
+<title>Vantage 授权管理</title>
 <style>
 :root{
   --bg:#f0f3f8; --panel:#ffffff; --panel2:#f7f9fc; --line:#e4e9f2;
@@ -145,7 +145,7 @@ td.ops>span{display:inline-flex;gap:10px;align-items:center}
 <!-- 登录 -->
 <div id="login">
   <div class="card">
-    <h1>embytools 授权管理</h1>
+    <h1>Vantage 授权管理</h1>
     <div class="sub">登录后管理授权码、日志、预警、限流与 IP 封禁</div>
     <div class="row">
       <label>服务地址</label>
@@ -171,9 +171,9 @@ td.ops>span{display:inline-flex;gap:10px;align-items:center}
 <!-- 应用 -->
 <div id="app">
   <div id="side">
-    <div class="logo">embytools 授权</div>
+    <div class="logo">Vantage 授权</div>
     <nav id="nav"></nav>
-    <div class="foot" id="sideFoot">v0.2 · 管理页 · 构建 2026-11-18 06:23</div>
+    <div class="foot" id="sideFoot">v0.2 · 管理页 · 构建 2026-12-16 01:59</div>
   </div>
   <div id="main">
     <div id="top">
@@ -543,7 +543,7 @@ function paintLic(){
     $('#licWrap').innerHTML = '<div class="empty">' + (licData.length ? '没有匹配的授权码（换个关键词或筛选条件）' : '暂无授权码') + '</div>';
     return;
   }
-  var html = '<table><thead><tr><th>授权码</th><th>备注</th><th>状态</th><th>已绑服务器</th><th>到期时间</th><th>创建时间</th><th style="width:210px">操作</th></tr></thead><tbody>';
+  var html = '<table><thead><tr><th>授权码</th><th>备注</th><th>状态</th><th>已绑机器码</th><th>到期时间</th><th>创建时间</th><th style="width:210px">操作</th></tr></thead><tbody>';
   rows.forEach(function(l){
     var st = licState(l);
     var exp = l.permanent ? '永久' : (l.expiresAt ? fmtDate(l.expiresAt) : '数据异常（无到期时间）');
@@ -551,7 +551,7 @@ function paintLic(){
       '<td class="keycell"><span style="font-family:Consolas,monospace">'+esc(l.key)+'</span></td>' +
       '<td>'+esc(l.note || '—')+'</td>' +
       '<td><span class="badge '+st.cls+'">'+st.txt+(l.banned && l.banReason ? '（'+esc(l.banReason)+'）' : '')+'</span></td>' +
-      '<td>'+ ((l.devices||[]).length + (l.maxDevices ? ' / 最多 ' + l.maxDevices + ' 台' : ' 台（不限制）')) +'</td>' +
+      '<td>'+ ((l.devices||[]).length + (l.maxDevices ? ' / 最多 ' + l.maxDevices + ' 个' : ' 个（不限制）')) +'</td>' +
       '<td class="datecell">'+exp+'</td>' +
       '<td class="muted datecell">'+fmtDate(l.createdAt)+'</td>' +
       '<td class="ops"><span class="inline">' +
@@ -570,7 +570,7 @@ function pad(n){ return (n<10?'0':'')+n; }
 function cpKeys(btn){ cp((btn && btn.getAttribute('data-keys')) || ''); }
 function cp(t){ navigator.clipboard.writeText(t).then(function(){ toast('已复制'); }, function(){ toast('复制失败'); }); }
 
-// 识别码绑定管理：一张授权码可以绑定多个识别码（按数量额度）。识别码是不透明字符串，机器码/ServerId/自定义都行。
+// 识别码绑定管理：一张授权码可以绑定多个识别码（按数量额度）。识别码是不透明字符串，通常就是本机机器码。
 function serversLic(key){
   var l = null;
   for (var i=0;i<licData.length;i++){ if (licData[i].key === key) l = licData[i]; }
@@ -587,7 +587,7 @@ function serversLic(key){
     }
     inner += '</tbody></table>';
   }
-  inner += '<div class="row"><label>手动绑定一个（填识别码）</label><input id="mSid" placeholder="任意识别码：机器码 / Emby ServerId / 自定义，1–128 字符"></div>';
+  inner += '<div class="row"><label>手动绑定一个（填识别码）</label><input id="mSid" placeholder="本机机器码（1–128 字符）"></div>';
   openModal('绑定识别码 · '+key, inner, function(){
     var sid = ($('#mSid').value||'').trim().toLowerCase();
     if (!sid) { toast('请填识别码'); return; }
@@ -607,7 +607,7 @@ function unbindServer(key, sid){
     if (j.code !== 200 || !b.ok){ toast(b.error || '解绑失败'); return; }
     toast('已解绑');
     // 必须重开弹窗里的列表：以前只 go('lic')，弹窗还盖在屏幕上、里面是解绑前的快照，
-    // 再点「确定」就用手填的 ServerId 反向绑回去。
+    // 再点「确定」就用手填的识别码反向绑回去。
     api('/api/licenses').then(function(x){
       if (bad(x)) { closeModal(); reloadLic(); return; }
       licData = x.body.licenses || [];
@@ -751,7 +751,7 @@ function paintGenOut(list, fail){
   list.forEach(function(l){
     html += '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--panel2)">' +
       '<div style="font-family:Consolas,monospace;font-size:15px">'+esc(l.key)+'</div>' +
-      '<div class="muted" style="font-size:12px">'+(l.permanent?'永久':('到期 '+fmtDate(l.expiresAt)))+(l.maxDevices?' · 限 '+l.maxDevices+' 台':'')+'</div>' +
+      '<div class="muted" style="font-size:12px">'+(l.permanent?'永久':('到期 '+fmtDate(l.expiresAt)))+(l.maxDevices?' · 限 '+l.maxDevices+' 个':'')+'</div>' +
       '<button class="link" onclick="cp(\''+jsq(l.key)+'\')">复制</button></div>';
   });
   if (list.length) html += '<button class="btn sm" data-keys="'+esc(list.map(function(l){return l.key}).join('\n'))+'" onclick="cpKeys(this)">一键复制全部</button>';
@@ -999,7 +999,7 @@ function doRateReset(ip){
 }
 
 /* ---------- 弹窗 ---------- */
-/* 可绑定服务器数：空 = 0（不限），负号/小数/乱填直接拦下。
+/* 可绑定识别码数：空 = 0（不限），负号/小数/乱填直接拦下。
    以前 parseInt(...)||0 会把 -1 静默变成 0，限台码就变成无限台（m58310 审计）。 */
 function readMaxDevices(sel){
   var el = $(sel);
@@ -1008,11 +1008,11 @@ function readMaxDevices(sel){
   if (raw === '') return 0;
   var n = Number(raw);
   if (!isFinite(n) || n < 0 || Math.floor(n) !== n) {
-    toast('可绑定服务器数必须是非负整数（0 表示不限）');
+    toast('可绑定识别码数必须是非负整数（0 表示不限）');
     return null;
   }
   if (n > 1000) {
-    toast('可绑定服务器数最多 1000');
+    toast('可绑定识别码数最多 1000');
     return null;
   }
   return n;
